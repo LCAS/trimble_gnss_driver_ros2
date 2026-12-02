@@ -2,6 +2,7 @@ import struct
 from types import SimpleNamespace
 
 import pytest
+from rclpy.time import Time
 
 from trimble_gnss_driver_ros2.gsof_driver import (ATTITUDE, POSITION_TIME, SECONDS_PER_WEEK, GSOFDriver,
                                                   gps_to_unix)
@@ -43,3 +44,31 @@ def test_records_with_optional_fields_and_epochs():
     assert node.records == [POSITION_TIME, 8, ATTITUDE] and not warnings
     _, warnings = _parse([(8, b"\x00" * 5)])      # truncated record: skipped, no crash
     assert warnings
+
+
+@pytest.mark.parametrize("records, expected_tow", [([ATTITUDE], TOW_MS), ([], None)])
+def test_yaw_uses_current_attitude_epoch(records, expected_tow):
+    epoch = Time(nanoseconds=int(UNIX * 1e9))
+    arrival = Time(nanoseconds=epoch.nanoseconds + 7_000_000)
+    requested_epochs = []
+    published = []
+
+    def stamp_for(tow):
+        requested_epochs.append(tow)
+        return epoch if tow is not None else arrival
+
+    node = SimpleNamespace(
+        records=records, att_tow_ms=TOW_MS, heading_offset=0.0, output_frame_id="gps_base_link",
+        rec_dict={"ROLL": 0.1, "PITCH": 0.2, "YAW": 0.3,
+                  "ROLL_VAR": 0.01, "PITCH_VAR": 0.02, "YAW_VAR": 0.03},
+        get_clock=lambda: SimpleNamespace(now=lambda: arrival),
+        stamp_for=stamp_for, normalize_angle=GSOFDriver.normalize_angle,
+        quaternion_from_euler=lambda *angles: GSOFDriver.quaternion_from_euler(None, *angles),
+        yaw_pub=SimpleNamespace(publish=published.append),
+    )
+    GSOFDriver.send_yaw(node)
+
+    assert requested_epochs == [expected_tow]
+    assert len(published) == 1
+    expected_stamp = epoch if expected_tow is not None else arrival
+    assert published[0].header.stamp == expected_stamp.to_msg()

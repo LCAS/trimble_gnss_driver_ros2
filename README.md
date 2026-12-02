@@ -52,3 +52,14 @@ The following are the configuration parameters available for the Trimble GNSS Dr
   - **Default**: `0.5`
 
 The driver reconnects when the receiver closes the GSOF stream (for example after its port configuration changes), and records longer than their parse map (optional trailing fields) are parsed by their known prefix instead of stopping the driver.
+
+### Fix / heading epoch difference
+
+If position stamps follow the receiver epochs but heading stamps trail them by a
+few milliseconds and follow packet arrival, check that `send_yaw()` calls
+`stamp_for()` with the current GSOF record 27 epoch. Enabling `use_gnss_time`
+does not affect a publisher that calls the host clock directly. Rebuild the
+driver and restart the GNSS node with operator approval on a real robot.
+Compare the published stamps after restarting; do not subtract a fixed delay
+or increase the monitor threshold to hide arrival-time stamping. Genuine
+position and heading epochs can still differ if their measurement phases differ.

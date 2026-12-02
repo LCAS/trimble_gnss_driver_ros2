@@ -356,7 +356,7 @@ class GSOFDriver(Node):
             self.get_logger().warn("Invalid yaw, skipping")
             return
 
-        current_time = self.get_clock().now() # Replace with GPS time?
+        current_time = self.stamp_for(self.att_tow_ms if ATTITUDE in self.records else None)
 
         # print "current time: ", current_time, "INS time: ", self.ins_rms_ts
         yaw = Imu()
